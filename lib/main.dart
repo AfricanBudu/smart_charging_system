@@ -333,17 +333,17 @@ class _SetupScreenState extends State<SetupScreen> {
     );
   }
 
-  /// Sends ON (1) command to the selected socket status pin
+  /// Sends ON (1) command to the selected socket's Status pin.
+  /// Status pins are V40-V43 (Socket 1->V40, Socket 2->V41, etc.)
+  /// per the confirmed Blynk datastream map — no separate "sync" pin exists.
   _sendSocketOn() async {
     if (_authTokenController.text.isEmpty) return;
 
     try {
-      // Map socket number to Blynk pin (V0-V3)
-      int statusPin = _selectedSocket - 1; // Socket 1→V0, Socket 2→V1, etc.
-      int syncPin = 11 + _selectedSocket; // Socket 1→V12, Socket 2→V13, etc.
+      int statusPin = 39 + _selectedSocket; // Socket 1→V40, Socket 2→V41, etc.
 
       final url = Uri.parse(
-        "https://blynk.cloud/external/api/update?token=${_authTokenController.text}&V$statusPin=1&V$syncPin=1",
+        "https://blynk.cloud/external/api/update?token=${_authTokenController.text}&V$statusPin=1",
       );
 
       await http.get(url).timeout(Duration(seconds: 10));
@@ -407,7 +407,6 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     _loadSettings();
   }
 
-  @override
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) async {
     // Only turn off socket when app is being permanently closed/detached
@@ -497,16 +496,15 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Sends OFF (0) command to the selected socket status pin
+  /// Sends OFF (0) command to the selected socket's Status pin (V40-V43).
   _sendSocketOff() async {
     if (_authToken.isEmpty) return;
 
     try {
-      int statusPin = _selectedSocket - 1; // Socket 1→V0, Socket 2→V1, etc.
-      int syncPin = 11 + _selectedSocket; // Socket 1→V12, Socket 2→V13, etc.
+      int statusPin = 39 + _selectedSocket; // Socket 1→V40, Socket 2→V41, etc.
 
       final url = Uri.parse(
-        "https://blynk.cloud/external/api/update?token=$_authToken&V$statusPin=0&V$syncPin=0",
+        "https://blynk.cloud/external/api/update?token=$_authToken&V$statusPin=0",
       );
 
       await http.get(url).timeout(Duration(seconds: 5));
@@ -559,23 +557,25 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Sends the phone's battery % to Battery Level (V10-V13) and the
+  /// combined "low,high" threshold string to Threshold (V4-V7), per the
+  /// confirmed Blynk datastream map.
   Future<void> _sendToBlynk() async {
     if (_authToken.isEmpty) return;
 
     try {
-      // Send battery level to appropriate virtual pin (V0-V3)
-      int batteryPin = 15 + _selectedSocket;
+      int batteryPin = 9 + _selectedSocket; // Socket 1→V10 ... Socket 4→V13
+      int thresholdPin = 3 + _selectedSocket; // Socket 1→V4 ... Socket 4→V7
 
       final batteryUrl = Uri.parse(
         "https://blynk.cloud/external/api/update?token=$_authToken&V$batteryPin=$_currentBattery",
       );
 
-      // Send thresholds
-      int lowPin = 3 + _selectedSocket; // V4-V7
-      int highPin = 7 + _selectedSocket; // V8-V11
-
+      // Threshold datastream is a single String per socket: "low,high"
+      final thresholdValue =
+          "${_lowThreshold.round()},${_highThreshold.round()}";
       final thresholdUrl = Uri.parse(
-        "https://blynk.cloud/external/api/update?token=$_authToken&V$highPin=${_highThreshold.round()}&V$lowPin=${_lowThreshold.round()}",
+        "https://blynk.cloud/external/api/update?token=$_authToken&V$thresholdPin=${Uri.encodeQueryComponent(thresholdValue)}",
       );
 
       final batteryResponse = await http
